@@ -280,65 +280,72 @@ def layout_almanac(img, d, c):
         if i == 0: d.ellipse([x - 26, by + p + 92, x + 26, by + p + 144], fill=ink)
         d.text((x, by + p + 118), str(day.day), font=sans(28, "SemiBold"), fill=255 if i == 0 else ink, anchor="mm")
 
+GOAL_PAGES = 20
+
+def draw_goal(d, ox, oy, pages, goal=GOAL_PAGES, ink=0, mute=96):
+    """Daily reading goal, drawn with its top left at (ox, oy). Shared by page and frames."""
+    w = W - 2 * M
+    done = min(pages, goal)
+    tracked(d, (ox, oy), "TODAY'S READING", sans(22, "SemiBold"), mute)
+    d.text((ox + w, oy - 14), f"{pages} / {goal} pages", font=serif(44, "Medium"), fill=ink, anchor="ra")
+    progress(d, ox, oy + 58, w, 100 * done / goal, fg=ink, bg=215, h=20)
+    left = goal - pages
+    msg = "Goal met. Well read." if left <= 0 else (f"{left} pages to go" if pages else f"{goal} pages tonight, one at a time")
+    d.text((ox, oy + 100), msg, font=italic(34), fill=ink)
+
+GOAL_BOX = (M, 1206, W - M, 1420)
+
 def layout_editorial(img, d, c):
-    ink, mute, bar = 0, 96, 215
-    cfg = c["cfg"]
-    d.text((W / 2, M - 24), "The Evening Reader", font=serif(76, "SemiBold"), fill=ink, anchor="mt")
-    y = M + 74
+    ink, mute = 0, 96
+    d.text((W / 2, M - 30), "The Evening Reader", font=serif(66, "SemiBold"), fill=ink, anchor="mt")
+    y = M + 58
     hline(d, y, width=4); hline(d, y + 10, width=1)
-    meta_y = y + 24
+    meta_y = y + 22
     d.text((M, meta_y), c["now"].strftime("%A, %-d %B %Y"), font=serif(30, "Medium"), fill=ink)
     d.text((W - M, meta_y), c["hijri"], font=serif(30, "Medium"), fill=ink, anchor="ra")
     tracked(d, (W / 2, meta_y + 8), f'NO. {c["now"].timetuple().tm_yday}', sans(20, "SemiBold"), mute, anchor="m")
-    hline(d, meta_y + 54, width=1)
-    # clock
+    hline(d, meta_y + 52, width=1)
+    # big clock, drawn from a spec so the Kindle's frames match exactly
+    c["clock_spec"] = {"font": ("EBGaramond.ttf", 330, "Medium"), "xy": (W / 2, 252), "anchor": "mt", "box": (M, 228, W - M, 570)}
     if c["draw_clock"]:
-        d.text((W / 2, 282), clock_text(c["now"]), font=serif(212, "Medium"), fill=ink, anchor="mt")
-    c["clock_box"] = (M, 262, W - M, 500)
-    y = 512
-    # weather line
-    if c.get("weather"):
-        wx = c["weather"]
-        hline(d, y, width=1)
-        tracked(d, (M, y + 22), "WEATHER", sans(20, "SemiBold"), mute)
-        d.text((M, y + 54), f'{wx["temp"]}°', font=serif(64, "Medium"), fill=ink)
-        tx = M + tw(d, f'{wx["temp"]}°', serif(64, "Medium")) + 22
-        d.text((tx, y + 60), wx["text"], font=serif(34, "Medium"), fill=ink)
-        d.text((tx, y + 102), f'High {wx["hi"]}°  ·  Low {wx["lo"]}°  ·  {wx["note"]}', font=sans(24), fill=mute)
-        y += 150
-    # prayer row
-    if c.get("prayer"):
-        pt = c["prayer"]; names = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"]
-        hline(d, y, width=1)
+        d.text((W / 2, 252), clock_text(c["now"]), font=serif(330, "Medium"), fill=ink, anchor="mt")
+    c["clock_box"] = c["clock_spec"]["box"]
+    # weather | next prayer
+    y = 578
+    hline(d, y, width=1)
+    mid = W / 2
+    d.line([(mid, y + 24), (mid, y + 160)], fill=200, width=2)
+    wx = c.get("weather")
+    if wx:
+        tracked(d, (M, y + 26), "WEATHER", sans(20, "SemiBold"), mute)
+        d.text((M, y + 58), f'{wx["temp"]}°', font=serif(84, "Medium"), fill=ink)
+        tx = M + tw(d, f'{wx["temp"]}°', serif(84, "Medium")) + 18
+        d.text((tx, y + 66), wx["text"], font=fit_line(d, wx["text"], lambda z: serif(z, "Medium"), [34, 30, 27], mid - tx - 24), fill=ink)
+        d.text((tx, y + 108), f'H {wx["hi"]}°  L {wx["lo"]}°', font=sans(24), fill=mute)
+    pt = c.get("prayer")
+    if pt:
+        names = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"]
         nowhm = c["now"].strftime("%H:%M")
         nxt = next((n for n in names if pt[n] > nowhm), "Fajr")
-        tracked(d, (M, y + 22), "PRAYER", sans(20, "SemiBold"), mute)
-        tracked(d, (W - M, y + 22), f"NEXT  {nxt.upper()}  {pt[nxt]}", sans(20, "SemiBold"), ink, anchor="r")
-        colw = (W - 2 * M) / 5
-        for i, n in enumerate(names):
-            cx = M + colw * i + colw / 2; top = y + 60
-            if n == nxt:
-                d.rounded_rectangle([cx - colw / 2 + 6, top - 6, cx + colw / 2 - 6, top + 92], radius=12, fill=ink)
-            fg = 255 if n == nxt else ink; mg = 255 if n == nxt else mute
-            tracked(d, (cx, top + 6), n.upper(), sans(19, "SemiBold"), mg, spacing=0.1, anchor="m")
-            d.text((cx, top + 36), pt[n], font=serif(40, "Medium"), fill=fg, anchor="mt")
-        y += 172
+        tracked(d, (W - M, y + 26), "NEXT PRAYER", sans(20, "SemiBold"), mute, anchor="r")
+        d.text((W - M, y + 58), pt[nxt], font=serif(84, "Medium"), fill=ink, anchor="ra")
+        nx = W - M - tw(d, pt[nxt], serif(84, "Medium")) - 18
+        d.text((nx, y + 66), nxt, font=serif(34, "Medium"), fill=ink, anchor="ra")
+        d.text((nx, y + 108), "tomorrow" if nxt == "Fajr" and nowhm > pt["Isha"] else "today", font=sans(24), fill=mute, anchor="ra")
+    y = 762
     hline(d, y, width=1)
-    # thought for the evening
     hr = c["now"].hour; part = "MORNING" if 4 <= hr < 12 else ("DAY" if hr < 17 else "EVENING")
     tracked(d, (W / 2, y + 26), f"THOUGHT FOR THE {part}", sans(20, "SemiBold"), mute, anchor="m")
-    q = c["quote"]; band_top, band_bot = y + 64, 1092
-    f, lines, lh = fit_quote(d, q["text"], W - 2 * M - 30, band_bot - band_top - 60, [64, 58, 52, 48, 44, 40, 36, 33, 30], face=serif)
+    q = c["quote"]; band_top, band_bot = y + 64, 1168
+    f, lines, lh = fit_quote(d, q["text"], W - 2 * M - 30, band_bot - band_top - 60, [62, 56, 52, 48, 44, 40, 36, 33, 30], face=serif)
     block_h = len(lines) * lh + 56
     ty = band_top + (band_bot - band_top - block_h) / 2
     for ln in lines:
         d.text((W / 2, ty), ln, font=f, fill=ink, anchor="mt"); ty += lh
     tracked(d, (W / 2, ty + 20), q["author"].upper(), sans(21, "SemiBold"), mute, anchor="m")
-    hline(d, 1112, width=4); hline(d, 1122, width=1)
-    colw = (W - 2 * M - 64) // 2
-    block_reading(d, M, 1150, colw, cfg, ink, mute, bar)
-    block_next(d, M + colw + 64, 1150, colw, c["next"], ink, mute)
-    d.line([(W / 2, 1150), (W / 2, 1340)], fill=ink, width=1)
+    hline(d, 1186, width=4); hline(d, 1196, width=1)
+    draw_goal(d, GOAL_BOX[0], GOAL_BOX[1] + 30, c.get("pages", 0))
+    c["goal_box"] = GOAL_BOX
 
 def layout_night(img, d, c):
     d.rectangle([0, 0, W, H], fill=0)
@@ -385,24 +392,44 @@ def render(layout=None, draw_clock=True, now=None):
     return img, c
 
 
+def build_pack(outdir, c):
+    """All 1440 clock frames and 21 goal frames. Static, so the Kindle keys them by its own clock."""
+    import hashlib as _h
+    spec = c["clock_spec"]; x0, y0, x1, y1 = spec["box"]
+    fname, size, style = spec["font"]; f = font(fname, size, style)
+    os.makedirs(os.path.join(outdir, "clock"), exist_ok=True); os.makedirs(os.path.join(outdir, "goal"), exist_ok=True)
+    for hh in range(24):
+        for mm in range(60):
+            im = Image.new("L", (x1 - x0, y1 - y0), 255); dd = ImageDraw.Draw(im)
+            dd.text((spec["xy"][0] - x0, spec["xy"][1] - y0), f"{hh:02d}:{mm:02d}", font=f, fill=0, anchor=spec["anchor"])
+            im.point(lambda v: int(round(v / 17)) * 17).save(os.path.join(outdir, "clock", f"{hh:02d}{mm:02d}.png"), optimize=True)
+    gx0, gy0, gx1, gy1 = c["goal_box"]
+    for n in range(GOAL_PAGES + 1):
+        im = Image.new("L", (gx1 - gx0, gy1 - gy0), 255); dd = ImageDraw.Draw(im)
+        draw_goal(dd, 0, 30, n)
+        im.point(lambda v: int(round(v / 17)) * 17).save(os.path.join(outdir, "goal", f"{n:02d}.png"), optimize=True)
+    ver = _h.sha256(repr((spec, c["goal_box"], GOAL_PAGES, open(__file__, "rb").read())).encode()).hexdigest()[:12]
+    open(os.path.join(outdir, "version"), "w").write(ver + "\n")
+    return ver
+
 def bundle(outdir, minutes=90):
     """Site for the Kindle: dash.png, one clock crop per upcoming minute, manifest."""
     import tarfile, shutil
-    os.makedirs(os.path.join(outdir, "clock"), exist_ok=True)
+    os.makedirs(outdir, exist_ok=True)
     cfg = load_cfg(); tz = ZoneInfo(cfg.get("timezone", "UTC"))
     now = dt.datetime.now(tz).replace(second=0, microsecond=0)
     img, c = render(draw_clock=True, now=now)
     img.save(os.path.join(outdir, "dash.png"), optimize=True)
-    x0, y0, x1, y1 = c["clock_box"]
-    for i in range(minutes):
-        t = now + dt.timedelta(minutes=i)
-        frame, _ = render(draw_clock=True, now=t)
-        frame.crop((x0, y0, x1, y1)).save(os.path.join(outdir, "clock", t.strftime("%H%M") + ".png"), optimize=True)
+    import tarfile
+    packdir = os.path.join(outdir, "pack"); ver = build_pack(packdir, c)
+    with tarfile.open(os.path.join(outdir, "pack.tar.gz"), "w:gz") as tar:
+        for name in ["clock", "goal", "version"]: tar.add(os.path.join(packdir, name), arcname=name)
+    x0, y0, _, _ = c["clock_box"]; gx, gy, _, _ = c["goal_box"]
     with open(os.path.join(outdir, "manifest.txt"), "w") as f:
-        f.write(f"generated={now:%Y-%m-%dT%H:%M}\nclock_x={x0}\nclock_y={y0}\nminutes={minutes}\n")
+        off = int(now.utcoffset().total_seconds() // 60)
+        f.write(f"generated={now:%Y-%m-%dT%H:%M}\nutc_offset_min={off}\nclock_x={x0}\nclock_y={y0}\ngoal_x={gx}\ngoal_y={gy}\npack={ver}\n")
     with tarfile.open(os.path.join(outdir, "bundle.tar.gz"), "w:gz") as tar:
-        for name in ["dash.png", "manifest.txt", "clock"]:
-            tar.add(os.path.join(outdir, name), arcname=name)
+        for name in ["dash.png", "manifest.txt"]: tar.add(os.path.join(outdir, name), arcname=name)
     print("bundle written to", outdir)
 
 if __name__ == "__main__":
