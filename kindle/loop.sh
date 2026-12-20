@@ -11,9 +11,8 @@ FBINK=/mnt/us/libkh/bin/fbink; [ -x "$FBINK" ] || FBINK=/mnt/us/koreader/fbink
 log() { echo "$(date -u '+%Y-%m-%d %H:%M:%S')Z $*" >> "$LOG"; }
 mkdir -p "$DIR" "$TMP"
 [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 200000 ] && tail -n 300 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
-if [ -f "$PIDFILE" ] && kill -0 "$(cat $PIDFILE)" 2>/dev/null; then log "already running"; exit 0; fi
 echo $$ > "$PIDFILE"
-log "start v2 (fbink: $FBINK)"
+log "start v3 pid $$ (fbink: $FBINK)"
 
 WATCHERS=""
 restore() {
@@ -60,7 +59,7 @@ ensure_pack() {   # the 1440 clock frames and the goal frames; fetched only when
   else log "clock pack download failed"; fi
 }
 
-draw_dash() { [ -s "$DIR/live/dash.png" ] && "$FBINK" -q -f -g file="$DIR/live/dash.png" 2>>"$LOG"; LAST_GOAL=""; }
+draw_dash() { LAST_GOAL=""; [ -s "$DIR/live/dash.png" ] && "$FBINK" -q -f -g file="$DIR/live/dash.png" 2>>"$LOG"; }
 
 draw_clock() {    # $1 = 1 for a flash refresh
   now_local; f="$DIR/pack/clock/$HHMM.png"; x=$(val clock_x); y=$(val clock_y)
@@ -82,15 +81,19 @@ draw_goal() {
 
 note() { "$FBINK" -q -m -y -1 -S 2 "$1" 2>>"$LOG"; }
 
+# prove drawing works before touching the Kindle interface
+fetch || log "no network yet, using the saved picture"
+if ! "$FBINK" -q -g file="$DIR/live/dash.png" 2>>"$LOG"; then log "fbink cannot draw, leaving the Kindle alone"; rm -f "$PIDFILE"; exit 1; fi
+log "draw test ok"
+
 # take over the screen and stay awake
-sleep 6
+sleep 4
 lipc-set-prop com.lab126.powerd preventScreenSaver 1 2>/dev/null
 stop lab126_gui 2>/dev/null || stop framework 2>/dev/null
 sleep 3
 lipc-set-prop com.lab126.wifid enable 1 2>/dev/null
-
-fetch || note "Offline: showing the last saved dashboard"
-draw_dash; draw_clock 0; draw_goal
+draw_dash || { log "draw failed after takeover"; restore; }
+draw_clock 0; draw_goal
 now_local; log "local time $DAY $HHMM"
 
 # tap anywhere (or press a button) to leave: wait for one event from each input device
@@ -98,13 +101,14 @@ sleep 2
 for ev in /dev/input/event*; do
   nm=$(cat /sys/class/input/$(basename $ev)/device/name 2>/dev/null)
   log "watching $ev ($nm)"
-  ( dd if="$ev" of=/dev/null bs=16 count=1 2>/dev/null; log "input on $ev"; kill -TERM $$ ) &
+  ( got=$(dd if="$ev" bs=16 count=1 2>/dev/null | wc -c); if [ "$got" -ge 16 ]; then log "input on $ev"; kill -TERM $$; else log "cannot read $ev"; fi ) &
   WATCHERS="$WATCHERS $!"
 done
 
 n=0
 while :; do
   s=$(date -u +%S); sleep $(( 61 - ${s#0} ))
+  [ -s "$DIR/live/dash.png" ] || { log "storage gone (USB?)"; restore; }
   n=$((n + 1)); now_local; m=${HHMM#??}; m=${m#0}
   if [ $((m % 15)) -eq 2 ]; then
     if fetch; then draw_dash; draw_clock 0; draw_goal; else draw_clock 0; draw_goal; fi
