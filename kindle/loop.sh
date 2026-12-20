@@ -82,7 +82,7 @@ draw_goal() {
 note() { "$FBINK" -q -m -y -1 -S 2 "$1" 2>>"$LOG"; }
 
 # prove drawing works before touching the Kindle interface
-fetch || log "no network yet, using the saved picture"
+if fetch; then FIRST_FETCH=ok; else log "no network yet, using the saved picture"; fi
 if ! "$FBINK" -q -g file="$DIR/live/dash.png" 2>>"$LOG"; then log "fbink cannot draw, leaving the Kindle alone"; rm -f "$PIDFILE"; exit 1; fi
 log "draw test ok"
 
@@ -94,6 +94,8 @@ sleep 3
 lipc-set-prop com.lab126.wifid enable 1 2>/dev/null
 draw_dash || { log "draw failed after takeover"; restore; }
 draw_clock 0; draw_goal
+# WiFi is only on now: fetch fresh data if the first try failed
+if [ "$FIRST_FETCH" != ok ]; then sleep 12 & wait $!; fetch && { draw_dash; draw_clock 0; draw_goal; }; fi
 now_local; log "local time $DAY $HHMM"
 
 # tap anywhere (or press a button) to leave: wait for one event from each input device
@@ -107,7 +109,7 @@ done
 
 n=0
 while :; do
-  s=$(date -u +%S); sleep $(( 61 - ${s#0} ))
+  s=$(date -u +%S); sleep $(( 61 - ${s#0} )) & wait $!   # wait, unlike sleep, lets a tap interrupt at once
   [ -s "$DIR/live/dash.png" ] || { log "storage gone (USB?)"; restore; }
   n=$((n + 1)); now_local; m=${HHMM#??}; m=${m#0}
   if [ $((m % 15)) -eq 2 ]; then
