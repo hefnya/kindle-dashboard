@@ -1,0 +1,53 @@
+{
+  "layout": "editorial",
+  "timezone": "America/Vancouver",
+  "reading": {
+    "title": "Demian",
+    "author": "Hermann Hesse",
+    "progress": 34
+  },
+  "next_reads": [
+    {
+      "title": "Siddhartha",
+      "author": "Hermann Hesse",
+      "why": "A seeker finds the river in himself."
+    },
+    {
+      "title": "The Prophet",
+      "author": "Kahlil Gibran",
+      "why": "Short, luminous, on love and work."
+    },
+    {
+      "title": "Letters to a Young Poet",
+      "author": "Rainer Maria Rilke",
+      "why": "Live the questions themselves."
+    },
+    {
+      "title": "The Conference of the Birds",
+      "author": "Attar",
+      "why": "A Sufi journey toward the Self."
+    },
+    {
+      "title": "Hayy ibn Yaqzan",
+      "author": "Ibn Tufayl",
+      "why": "Reason awakening to God in nature."
+    },
+    {
+      "title": "Walden",
+      "author": "Henry David Thoreau",
+      "why": "A few pages a night by the pond."
+    }
+  ],
+  "show": {
+    "hijri": true,
+    "reading": true,
+    "next": true,
+    "hadith": true,
+    "weather": true,
+    "prayer": true
+  },
+  "prayer": {
+    "method": 2
+  },
+  "city": "Vancouver, Canada"
+}
