@@ -17,9 +17,11 @@ log "start v3 pid $$ (fbink: $FBINK)"
 WATCHERS=""
 restore() {
   log "stop: giving the screen back to the Kindle"
+  "$FBINK" -q -c -f -m -y -2 -S 4 "Returning to your Kindle..." 2>>"$LOG"
   for p in $WATCHERS; do kill "$p" 2>/dev/null; done
   lipc-set-prop com.lab126.powerd preventScreenSaver 0 2>/dev/null
   start lab126_gui 2>/dev/null || start framework 2>/dev/null
+  ( sleep 25; lipc-set-prop com.lab126.appmgrd start app://com.lab126.booklet.home 2>/dev/null ) &
   rm -f "$PIDFILE"; exit 0
 }
 trap restore INT TERM
@@ -40,7 +42,7 @@ fetch() {
   if curl -sfL --max-time 30 -o "$TMP/b.tgz" "$BASE/bundle.tar.gz" 2>>"$LOG" \
      || curl -sfkL --max-time 30 -o "$TMP/b.tgz" "$BASE/bundle.tar.gz" 2>>"$LOG"; then
     if tar -xzf "$TMP/b.tgz" -C "$TMP/new" 2>>"$LOG" && [ -s "$TMP/new/dash.png" ]; then
-      rm -rf "$DIR/live.old"; mv "$DIR/live" "$DIR/live.old" 2>/dev/null; mv "$TMP/new" "$DIR/live"; rm -rf "$DIR/live.old"
+      rm -rf "$DIR/live.old"; mv "$DIR/live" "$DIR/live.old" 2>/dev/null; cp -R "$TMP/new" "$DIR/live" 2>/dev/null; rm -rf "$TMP/new"; rm -rf "$DIR/live.old"
       log "fetched $(val generated) pack=$(val pack)"
       ensure_pack; return 0
     fi
@@ -103,7 +105,15 @@ sleep 2
 for ev in /dev/input/event*; do
   nm=$(cat /sys/class/input/$(basename $ev)/device/name 2>/dev/null)
   log "watching $ev ($nm)"
-  ( got=$(dd if="$ev" bs=16 count=1 2>/dev/null | wc -c); if [ "$got" -ge 16 ]; then log "input on $ev"; kill -TERM $$; else log "cannot read $ev"; fi ) &
+  ( exec 3<"$ev"
+    # raw input events are 16 bytes: time(8) type(2) code(2) value(4). Only a finger
+    # touching down (BTN_TOUCH 330) or the power key (116) pressed counts.
+    while ev16=$(dd bs=16 count=1 <&3 2>/dev/null | od -An -tu2 -v); do
+      set -- $ev16; [ $# -ge 7 ] || { log "cannot read $ev"; exit 0; }
+      if [ "$5" = 1 ] && [ "$7" = 1 ] && { [ "$6" = 330 ] || [ "$6" = 116 ]; }; then
+        log "press on $ev (code $6)"; kill -TERM $$; exit 0
+      fi
+    done ) &
   WATCHERS="$WATCHERS $!"
 done
 
